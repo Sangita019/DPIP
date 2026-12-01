@@ -163,6 +163,16 @@
   background: #f4f4f4;
 }
 
+/* Highlight identifiers listed by the backend in matchedParameters. */
+.dpip-table tbody tr.dpip-matched-row {
+  background-color: #ffebee;
+}
+
+.dpip-table tbody tr.dpip-matched-row td {
+  color: #b71c1c;
+  font-weight: 600;
+}
+
 .dpip-table th,
 .dpip-table td {
   padding: 10px 12px;
