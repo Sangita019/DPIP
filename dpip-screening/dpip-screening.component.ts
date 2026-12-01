@@ -70,6 +70,7 @@ export class DpipScreeningComponent implements OnChanges {
   eisResponse: IDpipEisResponse | null = null;
 
   identifiers: IDpipIdentifier[] = [];
+  private matchedParameterTypes = new Set<string>();
 
   displayedColumns: string[] = [
     'serialNo',
@@ -220,6 +221,11 @@ export class DpipScreeningComponent implements OnChanges {
     this.identifiers = this.parseIdentifiers(
       this.dpipDetails.request
     );
+    this.matchedParameterTypes = new Set(
+      (this.dpipDetails.matchedParameters ?? [])
+        .filter((type): type is string => typeof type === 'string')
+        .map(type => type.trim().toUpperCase())
+    );
     this.eisResponse = this.readJsonObject(
       this.dpipDetails.response
     );
@@ -269,13 +275,7 @@ export class DpipScreeningComponent implements OnChanges {
   }
 
   isMatchedIdentifier(identifier: IDpipIdentifier): boolean {
-    const matchedParameters = this.dpipDetails?.matchedParameters;
-    const identifierType = identifier.type.trim().toUpperCase();
-
-    return Array.isArray(matchedParameters) && matchedParameters.some(
-      parameter => typeof parameter === 'string' &&
-        parameter.trim().toUpperCase() === identifierType
-    );
+    return this.matchedParameterTypes.has(identifier.type.trim().toUpperCase());
   }
 
   get screeningStatus(): DpipScreeningStatusEnum | null {
@@ -362,6 +362,7 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipDetails = undefined;
     this.eisResponse = null;
     this.identifiers = [];
+    this.matchedParameterTypes.clear();
     this.errorMessage = '';
     this.isLoading = false;
     this.noHistoryFound = false;
