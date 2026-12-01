@@ -16,8 +16,6 @@
   box-sizing: border-box;
 }
 
-/* DV uses the full width of its existing centered parent, like Name
-   Screening. Keep CBS layout and all shared dimensions unchanged. */
 .dpip-screening-container.dpip-digital-verification {
   width: 100%;
   max-width: 980px;
@@ -74,9 +72,6 @@
   font-weight: 600;
 }
 
-/* Keep the screening decision and Re-Trigger on a single row on desktop
-   in both Digital Verification and CBS. The more specific selector overrides
-   the generic .dpip-actions { width: 100% } declared below. */
 .dpip-status-row {
   display: flex;
   flex-wrap: nowrap;
@@ -158,14 +153,10 @@
   white-space: nowrap;
 }
 
-/* Avoid selecting tbody here: Angular Material creates it dynamically
-   and it may not carry this component's emulated-encapsulation attribute. */
 .dpip-table tr:nth-child(even):not(.dpip-matched-row) {
   background: #f4f4f4;
 }
 
-/* Angular-authored row and cells carry the component's style scope.
-   Direct cell styles also override Material's default cell background. */
 .dpip-table tr.dpip-matched-row,
 .dpip-table td.dpip-matched-cell {
   background-color: #ffebee;
@@ -229,7 +220,6 @@
     padding: 12px 0;
   }
 
-  /* Only on narrow screens may the action move below the status. */
   .dpip-status-row {
     flex-wrap: wrap;
   }
