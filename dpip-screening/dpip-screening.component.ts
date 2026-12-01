@@ -72,6 +72,7 @@ export class DpipScreeningComponent implements OnChanges {
   eisResponse: IDpipEisResponse | null = null;
 
   identifiers: IDpipIdentifier[] = [];
+  private matchedParameterTypes = new Set<string>();
 
   displayedColumns: string[] = [
     'serialNo',
@@ -237,6 +238,13 @@ export class DpipScreeningComponent implements OnChanges {
     this.identifiers = this.parseIdentifiers(
       this.dpipDetails.request
     );
+    // matchedParameters contains request identifier types (e.g. MOBILE).
+    // Normalize casing so they match the identifiers displayed in the table.
+    this.matchedParameterTypes = new Set(
+      (this.dpipDetails.matchedParameters ?? [])
+        .filter((type): type is string => typeof type === 'string')
+        .map(type => type.trim().toUpperCase())
+    );
     this.eisResponse = this.readJsonObject(
       this.dpipDetails.response
     );
@@ -285,6 +293,10 @@ export class DpipScreeningComponent implements OnChanges {
         typeof item.type === 'string' &&
         typeof item.value === 'string'
     );
+  }
+
+  isMatchedIdentifier(identifier: IDpipIdentifier): boolean {
+    return this.matchedParameterTypes.has(identifier.type.trim().toUpperCase());
   }
 
   /**
@@ -383,6 +395,7 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipDetails = undefined;
     this.eisResponse = null;
     this.identifiers = [];
+    this.matchedParameterTypes.clear();
     this.errorMessage = '';
     this.isLoading = false;
     this.noHistoryFound = false;
