@@ -115,17 +115,20 @@
         <table mat-table [dataSource]="identifiers" class="dpip-table">
           <ng-container matColumnDef="serialNo">
             <th mat-header-cell *matHeaderCellDef>Sr. No.</th>
-            <td mat-cell *matCellDef="let row; let i = index">{{ i + 1 }}</td>
+            <td mat-cell *matCellDef="let row; let i = index"
+              [class.dpip-matched-cell]="isMatchedIdentifier(row)">{{ i + 1 }}</td>
           </ng-container>
           <ng-container matColumnDef="type">
             <th mat-header-cell *matHeaderCellDef>ID Type</th>
-            <td mat-cell *matCellDef="let row">
+            <td mat-cell *matCellDef="let row"
+              [class.dpip-matched-cell]="isMatchedIdentifier(row)">
               {{ identifierDisplayRecord[row.type] || row.type }}
             </td>
           </ng-container>
           <ng-container matColumnDef="value">
             <th mat-header-cell *matHeaderCellDef>Value</th>
-            <td mat-cell *matCellDef="let row">{{ row.value }}</td>
+            <td mat-cell *matCellDef="let row"
+              [class.dpip-matched-cell]="isMatchedIdentifier(row)">{{ row.value }}</td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: displayedColumns"
