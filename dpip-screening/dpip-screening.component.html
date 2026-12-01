@@ -69,7 +69,6 @@
           }
         </div>
 
-        <!-- Keep Re-Trigger beside the status in both Digital Verification and CBS. -->
         <div class="dpip-actions dpip-actions-inline">
           <button type="button" mat-stroked-button color="warn"
             [disabled]="!canRetrigger"
@@ -87,7 +86,6 @@
         </div>
       }
 
-      <!-- Show the outer DPIP errorDescription; status is already shown above. -->
       <div class="eis-summary">
         <span><strong>Error Description:</strong>
           {{ dpipDetails.errorDescription ?? 'N/A' }}
