@@ -63,8 +63,6 @@ export class DpipScreeningComponent implements OnChanges {
   @Output() valueChange =
     new EventEmitter<IDpipBlockValidity>();
 
-  // Async output avoids changing the parent flag during Angular input checking.
-  // Undefined means the flag is still unavailable or the history request failed.
   @Output() dpipBypassedChange =
     new EventEmitter<boolean | undefined>(true);
 
@@ -82,8 +80,6 @@ export class DpipScreeningComponent implements OnChanges {
 
   isLoading = false;
   errorMessage = '';
-  // A missing-history response is not an HTTP error. Initial screening
-  // can be manually triggered in either editable workflow phase.
   noHistoryFound = false;
 
   readonly identifierDisplayRecord =
@@ -130,11 +126,6 @@ export class DpipScreeningComponent implements OnChanges {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res: IDpipScreeningResponse) => {
-          // Match both backend history messages:
-          // "No DPIP history found..." and
-          // "No DPIP screening history found...".
-          // Do not treat unrelated successful, body-less replies
-          // as empty history: that could enable duplicate screening.
           const noHistory =
             res.success === true &&
             !res.body &&
@@ -147,8 +138,6 @@ export class DpipScreeningComponent implements OnChanges {
           if (noHistory) {
             this.isLoading = false;
             this.noHistoryFound = true;
-            // No bypass flag can be inferred until a screening response exists.
-            // resetScreeningData() has already emitted undefined to the parent.
             return;
           }
 
@@ -181,10 +170,6 @@ export class DpipScreeningComponent implements OnChanges {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res: IDpipScreeningResponse) => {
-          // As with Name Screening, process a complete trigger response
-          // directly. Some DPIP triggers may only acknowledge success;
-          // in that case fetch history once rather than treating the
-          // acknowledgement as an API error.
           if (res.success === true && !res.body) {
             this.getDpipScreeningHistory();
             return;
@@ -231,15 +216,11 @@ export class DpipScreeningComponent implements OnChanges {
 
     this.dpipDetails = res.body;
 
-    // Name Screening is always displayed by the parent.
-    // The parent uses this flag to hide DPIP when bypass is enabled.
     this.dpipBypassedChange.emit(this.dpipDetails.dpipBypassed);
 
     this.identifiers = this.parseIdentifiers(
       this.dpipDetails.request
     );
-    // matchedParameters contains request identifier types (e.g. MOBILE).
-    // Normalize casing so they match the identifiers displayed in the table.
     this.matchedParameterTypes = new Set(
       (this.dpipDetails.matchedParameters ?? [])
         .filter((type): type is string => typeof type === 'string')
@@ -252,8 +233,6 @@ export class DpipScreeningComponent implements OnChanges {
     this.emitScreeningValidity();
   }
 
-  // The backend returns request/response either as JSON objects or strings.
-  // JSON.parse must only run on strings; never on an already parsed object.
   private readJsonObject<T extends object>(
     raw: T | string | null
   ): T | null {
@@ -299,12 +278,6 @@ export class DpipScreeningComponent implements OnChanges {
     return this.matchedParameterTypes.has(identifier.type.trim().toUpperCase());
   }
 
-  /**
-   * Unlike Name Screening's MATCH_FOUND/NO_MATCH_FOUND/API_ERROR decision,
-   * DPIP returns body.status (sample: NO_MATCH). This normalizes the known
-   * categories while accepting common backend aliases. Unknown or missing
-   * statuses remain pending and never pass screening.
-   */
   get screeningStatus(): DpipScreeningStatusEnum | null {
     if (!this.dpipDetails) {
       return null;
@@ -318,7 +291,6 @@ export class DpipScreeningComponent implements OnChanges {
     const eisErrorDescription =
       this.eisResponse?.EIS_RESPONSE?.ERROR_DESCRIPTION?.trim();
 
-    // Explicit errors take precedence even if body.status says NO_MATCH.
     if (
       this.dpipDetails.errorDescription?.trim() ||
       eisErrorCode ||
@@ -336,7 +308,6 @@ export class DpipScreeningComponent implements OnChanges {
 
     if (status === DpipScreeningStatusEnum.NO_MATCH ||
         status === 'NO_MATCH_FOUND') {
-      // Do not clear screening on a contradictory EIS match outcome.
       const eisOutcome =
         this.eisResponse?.EIS_RESPONSE?.payload?.payload?.status
           ?.trim().toUpperCase();
@@ -371,8 +342,6 @@ export class DpipScreeningComponent implements OnChanges {
       null;
   }
 
-  // Nested EIS response is retained for error, conflict and match-count checks.
-  // Displayed EIS Processing/Result are bound to outer body fields in HTML.
   get matchedIdentifierCount(): number | null {
     const matches =
       this.eisResponse?.EIS_RESPONSE?.payload?.payload
@@ -383,8 +352,6 @@ export class DpipScreeningComponent implements OnChanges {
 
   private emitScreeningValidity(): void {
 
-    // Only an explicit, non-contradictory NO_MATCH clears DPIP.
-    // Match, API error and unknown statuses remain invalid.
     this.valueChange.emit({
       valid: this.isNoMatch
     });
@@ -422,8 +389,6 @@ export class DpipScreeningComponent implements OnChanges {
     );
   }
 
-  // The workflow team confirmed that re-trigger does not depend on the
-  // backend's retriggerAllowed flag. Step permission is still required.
   get canRetrigger(): boolean {
     return (
       this.isEditable &&
@@ -441,7 +406,6 @@ export class DpipScreeningComponent implements OnChanges {
     );
   }
 
-  // Layout only: CBS Implementation retains the existing shared styling.
   get isDigitalVerificationPhase(): boolean {
     return this.leadPhase === NriLeadPhase.DIGITAL_VERIFICATION;
   }
