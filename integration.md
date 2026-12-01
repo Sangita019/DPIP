@@ -48,6 +48,44 @@ get isScreeningValid(): boolean {
 }
 ```
 
+### Digital Verification: ensure the approval button uses both validity flags
+
+A common bug in the host app is checking `this.nameScreeningValidity && this.dpipScreeningValidity.valid`. **This is incorrect**: `nameScreeningValidity` is an object, so it is truthy even when `nameScreeningValidity.valid` is false (e.g. Name Screening MATCH_FOUND and DPIP NO_MATCH). Always use **both** `.valid` properties.
+
+The actual host app is not in this repository. Inside its `digital-verification.component.ts`, preserve every existing approval prerequisite (deviations, CSP, CBS address mapping, permissions), but replace any standalone `nameScreeningValidity.valid` condition in `canApprove` with `this.isScreeningValid`. For example:
+
+```ts
+get canApprove(): boolean {
+  return (
+    this.isAllDeviationOverridden === true &&
+    this.cspValidity.valid &&
+    this.isScreeningValid &&
+    (!this.isIndianAddressExistInLead || this.cbsAddressMappingExist)
+  );
+}
+```
+
+Also ensure the **Approve** button binds to `[disabled]="!canApprove"`. As a defensive check, put `if (!this.canApprove) return;` at the start of `approve()`, before opening its confirmation dialog or sending the API request. Do not alter `reject()`.
+
+For the tooltip, display a screening-specific message **before** the pending-deviations message when `!this.isScreeningValid`. For example:
+
+```ts
+get toolTipForPendingAction(): string {
+  if (this.dpipBypassed === undefined) {
+    return 'Screening configuration is unavailable.';
+  }
+  if (!this.nameScreeningValidity.valid) {
+    return 'Approval blocked: Name Screening has a match, error, or pending result.';
+  }
+  if (this.dpipBypassed === false && !this.dpipScreeningValidity.valid) {
+    return 'Approval blocked: DPIP screening has a match, error, or pending result.';
+  }
+  return this.PENDING_DEVIATIONS_TOOLTIP;
+}
+```
+
+If an existing application-specific tooltip handles CSP or other approval blockers, retain those cases as well. `isAllDeviationOverridden` can still independently be false, so screening is not the only reason approval may be blocked. If the tooltip is attached directly to a disabled Angular Material button, display it on an enabled wrapper so it remains accessible.
+
 Reset bypass and both validity values **when the active lead changes**, not on every change-detection cycle. Name Screening is always rendered and should **not** lose its validity merely because DPIP history emits `undefined` during a reload.
 
 The DPIP child emits `undefined` when history is reset or unavailable. It emits true/false only after a valid response with matching lead and phase. The output is asynchronous.
