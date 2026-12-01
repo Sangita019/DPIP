@@ -87,13 +87,10 @@
         </div>
       }
 
-      <!-- Reviewed mapping: display outer DPIP body fields, not nested EIS_RESPONSE statuses. -->
+      <!-- Show the outer DPIP errorDescription; status is already shown above. -->
       <div class="eis-summary">
-        <span><strong>EIS Processing:</strong>
+        <span><strong>Error Description:</strong>
           {{ dpipDetails.errorDescription ?? 'N/A' }}
-        </span>
-        <span><strong>EIS Result:</strong>
-          {{ dpipDetails.status ?? 'Pending / unavailable' }}
         </span>
         @if (matchedIdentifierCount !== null) {
           <span><strong>Matched identifiers:</strong> {{ matchedIdentifierCount }}</span>
