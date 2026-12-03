@@ -1,10 +1,10 @@
+import { IResponse } from
+  'src/app/models/base-response.model';
 import { NriLeadPhase } from
   'src/app/nri/workflow/constants/lead.constants';
 
-export interface IDpipScreeningResponse {
-  body?: ILeadDpipDto | null;
-  messages?: string[];
-  success: boolean;
+export interface IDpipScreeningResponse extends IResponse {
+  body: ILeadDpipDto | null;
 }
 
 export interface IDpipIdentifier {
