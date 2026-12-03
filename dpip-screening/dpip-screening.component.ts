@@ -12,7 +12,15 @@ import {
 import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTableModule } from '@angular/material/table';
-import { MatIconModule } from '@angular/material/icon';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import {
+  faInfoCircle,
+  faPlay,
+  faCheckCircle,
+  faExclamationTriangle,
+  faExclamationCircle,
+  faSyncAlt
+} from '@fortawesome/free-solid-svg-icons';
 import { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from
   '@angular/core/rxjs-interop';
@@ -48,7 +56,7 @@ interface IDpipTableIdentifier extends IDpipIdentifier {
     CommonModule,
     MatButtonModule,
     MatTableModule,
-    MatIconModule
+    FontAwesomeModule
   ],
   templateUrl: './dpip-screening.component.html',
   styleUrl: './dpip-screening.component.scss'
@@ -89,6 +97,14 @@ export class DpipScreeningComponent implements OnChanges {
 
   readonly identifierDisplayRecord =
     DpipIdentifierDisplayRecord;
+  readonly icons = {
+    info: faInfoCircle,
+    play: faPlay,
+    success: faCheckCircle,
+    warning: faExclamationTriangle,
+    error: faExclamationCircle,
+    refresh: faSyncAlt
+  };
 
   private destroyRef = inject(DestroyRef);
   private activeRequest?: Subscription;
