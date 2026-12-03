@@ -81,8 +81,6 @@ export class DpipScreeningComponent implements OnChanges {
   noHistoryFound = false;
   isScreeningPhase = false;
   isDigitalVerificationPhase = false;
-  canTriggerInitially = false;
-  canRetrigger = false;
   isNoMatch = false;
   isMatchFound = false;
   isApiError = false;
@@ -119,7 +117,6 @@ export class DpipScreeningComponent implements OnChanges {
       }
     }
 
-    this.updateActionAvailability();
   }
 
   getDpipScreeningHistory(): void {
@@ -131,7 +128,6 @@ export class DpipScreeningComponent implements OnChanges {
     this.activeRequest?.unsubscribe();
     this.resetScreeningData();
     this.isLoading = true;
-    this.updateActionAvailability();
 
     this.activeRequest = this.dpipScreeningService
       .getDpipScreeningHistory(
@@ -144,7 +140,6 @@ export class DpipScreeningComponent implements OnChanges {
           if (res.success === true && !res.body) {
             this.isLoading = false;
             this.noHistoryFound = true;
-            this.updateActionAvailability();
             return;
           }
 
@@ -169,7 +164,6 @@ export class DpipScreeningComponent implements OnChanges {
     this.activeRequest?.unsubscribe();
     this.resetScreeningData();
     this.isLoading = true;
-    this.updateActionAvailability();
 
     this.activeRequest = this.dpipScreeningService
       .triggerDpipScreening(this.leadId)
@@ -237,7 +231,6 @@ export class DpipScreeningComponent implements OnChanges {
       ? matches.length
       : null;
 
-    this.updateActionAvailability();
     this.emitScreeningValidity();
   }
 
@@ -347,7 +340,6 @@ export class DpipScreeningComponent implements OnChanges {
     this.isApiError = false;
     this.screeningErrorDescription = null;
     this.matchedIdentifierCount = null;
-    this.updateActionAvailability();
 
     this.valueChange.emit({
       valid: false
@@ -355,15 +347,19 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipBypassedChange.emit(undefined);
   }
 
-  private updateActionAvailability(): void {
-    const canScreen =
+  get canTriggerInitially(): boolean {
+    return this.noHistoryFound &&
       this.isEditable &&
       !this.isLoading &&
       !!this.leadId &&
       this.isScreeningPhase;
+  }
 
-    this.canTriggerInitially = canScreen && this.noHistoryFound;
-    this.canRetrigger = canScreen &&
+  get canRetrigger(): boolean {
+    return this.isEditable &&
+      !this.isLoading &&
+      !!this.leadId &&
+      this.isScreeningPhase &&
       this.dpipDetails?.dpipBypassed === false;
   }
 
