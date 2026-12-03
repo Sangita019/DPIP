@@ -202,8 +202,9 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipDetails = res.body;
     this.dpipBypassedChange.emit(this.dpipDetails.dpipBypassed);
 
+    const matchedParameters = this.dpipDetails.matchedParameters;
     const matchedParameterTypes = new Set(
-      (this.dpipDetails.matchedParameters ?? [])
+      (Array.isArray(matchedParameters) ? matchedParameters : [])
         .filter((type): type is string => typeof type === 'string')
         .map(type => type.trim().toUpperCase())
     );
