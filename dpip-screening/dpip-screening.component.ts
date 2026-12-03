@@ -15,7 +15,7 @@ import { MatTableModule } from '@angular/material/table';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
 import {
   faInfoCircle,
-  faPlay,
+  faSearch,
   faCheckCircle,
   faExclamationTriangle,
   faExclamationCircle,
@@ -99,7 +99,7 @@ export class DpipScreeningComponent implements OnChanges {
     DpipIdentifierDisplayRecord;
   readonly icons = {
     info: faInfoCircle,
-    play: faPlay,
+    search: faSearch,
     success: faCheckCircle,
     warning: faExclamationTriangle,
     error: faExclamationCircle,
