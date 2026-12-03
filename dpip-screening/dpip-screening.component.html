@@ -9,7 +9,7 @@
     @if (isScreeningPhase) {
       <div class="dpip-actions dpip-actions-top">
         <button type="button" mat-stroked-button color="primary"
-          [disabled]="!canTriggerInitially"
+          [disabled]="!isEditable || isLoading || !leadId"
           (click)="triggerDpipScreening()">
           <mat-icon>play_arrow</mat-icon>
           Trigger DPIP
@@ -41,7 +41,7 @@
 
         <div class="dpip-actions dpip-actions-inline">
           <button type="button" mat-stroked-button color="warn"
-            [disabled]="!canRetrigger"
+            [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || dpipDetails.dpipBypassed !== false"
             (click)="triggerDpipScreening()">
             <mat-icon>refresh</mat-icon>
             Re-Trigger DPIP Screening
