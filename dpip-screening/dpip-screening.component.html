@@ -1,12 +1,6 @@
 <div class="dpip-screening-container" [class.dpip-digital-verification]="isDigitalVerificationPhase">
 
-  @if (isLoading) {
-    <div class="state-message" role="status" aria-live="polite">
-      <mat-spinner diameter="28"></mat-spinner>
-      <span>Loading DPIP screening details...</span>
-    </div>
-
-  } @else if (noHistoryFound) {
+  @if (noHistoryFound) {
     <div class="state-message" role="status">
       <mat-icon color="primary">info_outline</mat-icon>
       <span>No DPIP screening history found for this lead and phase.</span>
@@ -22,30 +16,6 @@
         </button>
       </div>
     }
-
-    @if (isScreeningPhase && !isEditable) {
-      <p class="action-help">
-        Trigger DPIP is available only when the current workflow step is editable.
-      </p>
-    } @else if (!isScreeningPhase) {
-      <p class="action-help">
-        Initial DPIP screening is unavailable for this workflow phase.
-      </p>
-    }
-
-  } @else if (errorMessage) {
-    <div class="state-message error-message" role="alert">
-      <mat-icon>error_outline</mat-icon>
-      <span>{{ errorMessage }}</span>
-    </div>
-
-    <div class="dpip-actions dpip-actions-top">
-      <button type="button" mat-stroked-button
-        (click)="getDpipScreeningHistory()">
-        <mat-icon>refresh</mat-icon>
-        Retry
-      </button>
-    </div>
 
   } @else if (dpipDetails) {
     <div class="dpip-summary">
@@ -111,37 +81,31 @@
           <ng-container matColumnDef="serialNo">
             <th mat-header-cell *matHeaderCellDef>Sr. No.</th>
             <td mat-cell *matCellDef="let row; let i = index"
-              [class.dpip-matched-cell]="isMatchedIdentifier(row)">{{ i + 1 }}</td>
+              [class.dpip-matched-cell]="row.isMatched">{{ i + 1 }}</td>
           </ng-container>
           <ng-container matColumnDef="type">
             <th mat-header-cell *matHeaderCellDef>ID Type</th>
             <td mat-cell *matCellDef="let row"
-              [class.dpip-matched-cell]="isMatchedIdentifier(row)">
+              [class.dpip-matched-cell]="row.isMatched">
               {{ identifierDisplayRecord[row.type] || row.type }}
             </td>
           </ng-container>
           <ng-container matColumnDef="value">
             <th mat-header-cell *matHeaderCellDef>Value</th>
             <td mat-cell *matCellDef="let row"
-              [class.dpip-matched-cell]="isMatchedIdentifier(row)">{{ row.value }}</td>
+              [class.dpip-matched-cell]="row.isMatched">{{ row.value }}</td>
           </ng-container>
           <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
           <tr mat-row *matRowDef="let row; columns: displayedColumns"
-            [class.dpip-matched-row]="isMatchedIdentifier(row)"
-            [attr.aria-label]="isMatchedIdentifier(row) ? 'Matched DPIP identifier: ' + row.type : null"></tr>
+            [class.dpip-matched-row]="row.isMatched"
+            [attr.aria-label]="row.isMatched ? 'Matched DPIP identifier: ' + row.type : null"></tr>
         </table>
       </div>
     } @else {
       <p class="action-help">No screening identifiers available in the DPIP request.</p>
     }
 
-    @if (!isEditable) {
-      <p class="action-help retrigger-help">
-        Re-triggering is unavailable in this read-only step.
-      </p>
-    }
-
-  } @else {
+  } @else if (!isLoading) {
     <div class="state-message" role="status">
       <mat-icon>info_outline</mat-icon>
       <span>No DPIP screening details available.</span>
