@@ -222,7 +222,7 @@ export class DpipScreeningComponent implements OnChanges {
     }));
 
     this.eisResponse = this.readJsonObject(this.dpipDetails.response);
-    const status = this.resolveScreeningStatus();
+    const status = this.screeningStatus;
     this.isNoMatch = status === DpipScreeningStatusEnum.NO_MATCH;
     this.isMatchFound = status === DpipScreeningStatusEnum.MATCH;
     this.isApiError = status === DpipScreeningStatusEnum.API_ERROR;
@@ -282,7 +282,7 @@ export class DpipScreeningComponent implements OnChanges {
     );
   }
 
-  private resolveScreeningStatus(): DpipScreeningStatusEnum | null {
+  get screeningStatus(): DpipScreeningStatusEnum | null {
     if (!this.dpipDetails) {
       return null;
     }
