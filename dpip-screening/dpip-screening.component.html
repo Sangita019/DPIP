@@ -2,7 +2,7 @@
 
   @if (noHistoryFound) {
     <div class="state-message" role="status">
-      <mat-icon color="primary">info_outline</mat-icon>
+      <fa-icon [icon]="icons.info"></fa-icon>
       <span>No DPIP screening history found for this lead and phase.</span>
     </div>
 
@@ -11,7 +11,7 @@
         <button type="button" mat-stroked-button color="primary"
           [disabled]="!isEditable || isLoading || !leadId"
           (click)="triggerDpipScreening()">
-          <mat-icon>play_arrow</mat-icon>
+          <fa-icon [icon]="icons.play"></fa-icon>
           Trigger DPIP
         </button>
       </div>
@@ -25,16 +25,16 @@
           [class.match-found]="isMatchFound"
           [class.api-error]="isApiError">
           @if (isNoMatch) {
-            <mat-icon>check_circle</mat-icon>
+            <fa-icon [icon]="icons.success"></fa-icon>
             <span>NO MATCH FOUND</span>
           } @else if (isMatchFound) {
-            <mat-icon>warning_amber</mat-icon>
+            <fa-icon [icon]="icons.warning"></fa-icon>
             <span>MATCH FOUND — review required</span>
           } @else if (isApiError) {
-            <mat-icon>error_outline</mat-icon>
+            <fa-icon [icon]="icons.error"></fa-icon>
             <span>NO DECISION COULD BE MADE DUE TO API ERROR</span>
           } @else {
-            <mat-icon>info_outline</mat-icon>
+            <fa-icon [icon]="icons.info"></fa-icon>
             <span>DPIP status: {{ dpipDetails.status || 'Pending / unavailable' }}</span>
           }
         </div>
@@ -43,7 +43,7 @@
           <button type="button" mat-stroked-button color="warn"
             [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || dpipDetails?.dpipBypassed !== false"
             (click)="triggerDpipScreening()">
-            <mat-icon>refresh</mat-icon>
+            <fa-icon [icon]="icons.refresh"></fa-icon>
             Re-Trigger DPIP Screening
           </button>
         </div>
@@ -67,7 +67,7 @@
 
       @if (screeningErrorDescription) {
         <div class="state-message error-message" role="alert">
-          <mat-icon>error_outline</mat-icon>
+          <fa-icon [icon]="icons.error"></fa-icon>
           <span>{{ screeningErrorDescription }}</span>
         </div>
       }
@@ -107,7 +107,7 @@
 
   } @else if (!isLoading) {
     <div class="state-message" role="status">
-      <mat-icon>info_outline</mat-icon>
+      <fa-icon [icon]="icons.info"></fa-icon>
       <span>No DPIP screening details available.</span>
     </div>
   }
