@@ -8,12 +8,7 @@
 
     @if (isScreeningPhase) {
       <div class="dpip-actions dpip-actions-top">
-        <button type="button" mat-stroked-button color="primary"
-          [disabled]="!isEditable || isLoading || !leadId"
-          (click)="triggerDpipScreening()">
-          <fa-icon [icon]="icons.play"></fa-icon>
-          Trigger DPIP
-        </button>
+        <ng-container *ngTemplateOutlet="triggerBtnBlock"></ng-container>
       </div>
     }
 
@@ -40,12 +35,7 @@
         </div>
 
         <div class="dpip-actions dpip-actions-inline">
-          <button type="button" mat-stroked-button color="warn"
-            [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || dpipDetails?.dpipBypassed !== false"
-            (click)="triggerDpipScreening()">
-            <fa-icon [icon]="icons.refresh"></fa-icon>
-            Re-Trigger DPIP Screening
-          </button>
+          <ng-container *ngTemplateOutlet="triggerBtnBlock"></ng-container>
         </div>
       </div>
 
@@ -113,3 +103,19 @@
   }
 
 </div>
+
+<ng-template #triggerBtnBlock>
+  <button
+    type="button"
+    mat-stroked-button
+    [color]="dpipDetails ? 'warn' : 'primary'"
+    [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || (dpipDetails ? dpipDetails.dpipBypassed !== false : !noHistoryFound)"
+    (click)="triggerDpipScreening()">
+    <fa-icon
+      [icon]="dpipDetails ? icons.refresh : icons.search"
+      size="lg"
+      [fixedWidth]="true">
+    </fa-icon>
+    {{ dpipDetails ? 'Re-Trigger DPIP Screening' : 'Trigger DPIP Screening' }}
+  </button>
+</ng-template>
