@@ -3,7 +3,7 @@ import { IResponse } from
 import { NriLeadPhase } from
   'src/app/nri/workflow/constants/lead.constants';
 
-export interface IDpipScreeningResponse extends IResponse {
+export interface IDpipScreeningResponse extends Omit<IResponse, 'body'> {
   body: ILeadDpipDto | null;
 }
 
