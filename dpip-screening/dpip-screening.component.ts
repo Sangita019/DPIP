@@ -13,9 +13,6 @@ import { CommonModule } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatTableModule } from '@angular/material/table';
 import { MatIconModule } from '@angular/material/icon';
-import { MatProgressSpinnerModule } from
-  '@angular/material/progress-spinner';
-
 import { Subscription } from 'rxjs';
 import { takeUntilDestroyed } from
   '@angular/core/rxjs-interop';
@@ -40,6 +37,10 @@ import {
 import { DpipScreeningService } from
   './dpip-screening.service';
 
+interface IDpipTableIdentifier extends IDpipIdentifier {
+  isMatched: boolean;
+}
+
 @Component({
   selector: 'app-dpip-screening',
   standalone: true,
@@ -47,8 +48,7 @@ import { DpipScreeningService } from
     CommonModule,
     MatButtonModule,
     MatTableModule,
-    MatIconModule,
-    MatProgressSpinnerModule
+    MatIconModule
   ],
   templateUrl: './dpip-screening.component.html',
   styleUrl: './dpip-screening.component.scss'
@@ -69,8 +69,7 @@ export class DpipScreeningComponent implements OnChanges {
   dpipDetails?: ILeadDpipDto;
   eisResponse: IDpipEisResponse | null = null;
 
-  identifiers: IDpipIdentifier[] = [];
-  private matchedParameterTypes = new Set<string>();
+  identifiers: IDpipTableIdentifier[] = [];
 
   displayedColumns: string[] = [
     'serialNo',
@@ -79,8 +78,16 @@ export class DpipScreeningComponent implements OnChanges {
   ];
 
   isLoading = false;
-  errorMessage = '';
   noHistoryFound = false;
+  isScreeningPhase = false;
+  isDigitalVerificationPhase = false;
+  canTriggerInitially = false;
+  canRetrigger = false;
+  isNoMatch = false;
+  isMatchFound = false;
+  isApiError = false;
+  screeningErrorDescription: string | null = null;
+  matchedIdentifierCount: number | null = null;
 
   readonly identifierDisplayRecord =
     DpipIdentifierDisplayRecord;
@@ -93,6 +100,11 @@ export class DpipScreeningComponent implements OnChanges {
   ) {}
 
   ngOnChanges(changes: SimpleChanges): void {
+    this.isDigitalVerificationPhase =
+      this.leadPhase === NriLeadPhase.DIGITAL_VERIFICATION;
+    this.isScreeningPhase =
+      this.isDigitalVerificationPhase ||
+      this.leadPhase === NriLeadPhase.CBS_IMPLEMENTATION;
 
     if (
       changes['leadId'] ||
@@ -106,6 +118,8 @@ export class DpipScreeningComponent implements OnChanges {
         this.resetScreeningData();
       }
     }
+
+    this.updateActionAvailability();
   }
 
   getDpipScreeningHistory(): void {
@@ -117,6 +131,7 @@ export class DpipScreeningComponent implements OnChanges {
     this.activeRequest?.unsubscribe();
     this.resetScreeningData();
     this.isLoading = true;
+    this.updateActionAvailability();
 
     this.activeRequest = this.dpipScreeningService
       .getDpipScreeningHistory(
@@ -126,27 +141,17 @@ export class DpipScreeningComponent implements OnChanges {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res: IDpipScreeningResponse) => {
-          const noHistory =
-            res.success === true &&
-            !res.body &&
-            res.messages?.some(
-              message =>
-                typeof message === 'string' &&
-                /no\s+dpip(?:\s+screening)?\s+history\s+found/i.test(message)
-            ) === true;
-
-          if (noHistory) {
+          if (res.success === true && !res.body) {
             this.isLoading = false;
             this.noHistoryFound = true;
+            this.updateActionAvailability();
             return;
           }
 
           this.processDpipResponse(res);
         },
         error: () => {
-          this.handleApiError(
-            'Unable to fetch DPIP screening history.'
-          );
+          this.resetScreeningData();
         }
       });
   }
@@ -164,6 +169,7 @@ export class DpipScreeningComponent implements OnChanges {
     this.activeRequest?.unsubscribe();
     this.resetScreeningData();
     this.isLoading = true;
+    this.updateActionAvailability();
 
     this.activeRequest = this.dpipScreeningService
       .triggerDpipScreening(this.leadId)
@@ -178,9 +184,7 @@ export class DpipScreeningComponent implements OnChanges {
           this.processDpipResponse(res);
         },
         error: () => {
-          this.handleApiError(
-            'Unable to trigger DPIP screening.'
-          );
+          this.resetScreeningData();
         }
       });
   }
@@ -188,48 +192,52 @@ export class DpipScreeningComponent implements OnChanges {
   private processDpipResponse(
     res: IDpipScreeningResponse
   ): void {
-
     this.isLoading = false;
 
-    if (!res.success || !res.body) {
-      this.handleApiError(
-        res.messages?.join(', ') ||
-        'DPIP screening details are unavailable.'
-      );
-      return;
-    }
-
     if (
+      !res.success ||
+      !res.body ||
       res.body.leadId !== this.leadId ||
-      res.body.leadPhase !== this.leadPhase
+      res.body.leadPhase !== this.leadPhase ||
+      typeof res.body.dpipBypassed !== 'boolean'
     ) {
-      this.handleApiError(
-        'DPIP screening details do not match the current lead and phase.'
-      );
-      return;
-    }
-
-    if (typeof res.body.dpipBypassed !== 'boolean') {
-      this.handleApiError('DPIP bypass configuration is unavailable.');
+      this.resetScreeningData();
       return;
     }
 
     this.dpipDetails = res.body;
-
     this.dpipBypassedChange.emit(this.dpipDetails.dpipBypassed);
 
-    this.identifiers = this.parseIdentifiers(
-      this.dpipDetails.request
-    );
-    this.matchedParameterTypes = new Set(
+    const matchedParameterTypes = new Set(
       (this.dpipDetails.matchedParameters ?? [])
         .filter((type): type is string => typeof type === 'string')
         .map(type => type.trim().toUpperCase())
     );
-    this.eisResponse = this.readJsonObject(
-      this.dpipDetails.response
-    );
 
+    this.identifiers = this.parseIdentifiers(
+      this.dpipDetails.request
+    ).map(identifier => ({
+      ...identifier,
+      isMatched: matchedParameterTypes.has(identifier.type.trim().toUpperCase())
+    }));
+
+    this.eisResponse = this.readJsonObject(this.dpipDetails.response);
+    const status = this.resolveScreeningStatus();
+    this.isNoMatch = status === DpipScreeningStatusEnum.NO_MATCH;
+    this.isMatchFound = status === DpipScreeningStatusEnum.MATCH;
+    this.isApiError = status === DpipScreeningStatusEnum.API_ERROR;
+    this.screeningErrorDescription =
+      this.dpipDetails.errorDescription?.trim() ||
+      this.eisResponse?.EIS_RESPONSE?.ERROR_DESCRIPTION?.trim() ||
+      null;
+
+    const matches =
+      this.eisResponse?.EIS_RESPONSE?.payload?.payload?.matched_identifiers;
+    this.matchedIdentifierCount = Array.isArray(matches)
+      ? matches.length
+      : null;
+
+    this.updateActionAvailability();
     this.emitScreeningValidity();
   }
 
@@ -274,11 +282,7 @@ export class DpipScreeningComponent implements OnChanges {
     );
   }
 
-  isMatchedIdentifier(identifier: IDpipIdentifier): boolean {
-    return this.matchedParameterTypes.has(identifier.type.trim().toUpperCase());
-  }
-
-  get screeningStatus(): DpipScreeningStatusEnum | null {
+  private resolveScreeningStatus(): DpipScreeningStatusEnum | null {
     if (!this.dpipDetails) {
       return null;
     }
@@ -324,32 +328,6 @@ export class DpipScreeningComponent implements OnChanges {
     return null;
   }
 
-  get isNoMatch(): boolean {
-    return this.screeningStatus === DpipScreeningStatusEnum.NO_MATCH;
-  }
-
-  get isMatchFound(): boolean {
-    return this.screeningStatus === DpipScreeningStatusEnum.MATCH;
-  }
-
-  get isApiError(): boolean {
-    return this.screeningStatus === DpipScreeningStatusEnum.API_ERROR;
-  }
-
-  get screeningErrorDescription(): string | null {
-    return this.dpipDetails?.errorDescription?.trim() ||
-      this.eisResponse?.EIS_RESPONSE?.ERROR_DESCRIPTION?.trim() ||
-      null;
-  }
-
-  get matchedIdentifierCount(): number | null {
-    const matches =
-      this.eisResponse?.EIS_RESPONSE?.payload?.payload
-        ?.matched_identifiers;
-
-    return Array.isArray(matches) ? matches.length : null;
-  }
-
   private emitScreeningValidity(): void {
 
     this.valueChange.emit({
@@ -362,10 +340,14 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipDetails = undefined;
     this.eisResponse = null;
     this.identifiers = [];
-    this.matchedParameterTypes.clear();
-    this.errorMessage = '';
     this.isLoading = false;
     this.noHistoryFound = false;
+    this.isNoMatch = false;
+    this.isMatchFound = false;
+    this.isApiError = false;
+    this.screeningErrorDescription = null;
+    this.matchedIdentifierCount = null;
+    this.updateActionAvailability();
 
     this.valueChange.emit({
       valid: false
@@ -373,41 +355,16 @@ export class DpipScreeningComponent implements OnChanges {
     this.dpipBypassedChange.emit(undefined);
   }
 
-  private handleApiError(message: string): void {
-
-    this.resetScreeningData();
-    this.errorMessage = message;
-  }
-
-  get canTriggerInitially(): boolean {
-    return (
-      this.noHistoryFound &&
+  private updateActionAvailability(): void {
+    const canScreen =
       this.isEditable &&
       !this.isLoading &&
       !!this.leadId &&
-      this.isScreeningPhase
-    );
-  }
+      this.isScreeningPhase;
 
-  get canRetrigger(): boolean {
-    return (
-      this.isEditable &&
-      !this.isLoading &&
-      !!this.leadId &&
-      this.isScreeningPhase &&
-      this.dpipDetails?.dpipBypassed === false
-    );
-  }
-
-  get isScreeningPhase(): boolean {
-    return (
-      this.leadPhase === NriLeadPhase.DIGITAL_VERIFICATION ||
-      this.leadPhase === NriLeadPhase.CBS_IMPLEMENTATION
-    );
-  }
-
-  get isDigitalVerificationPhase(): boolean {
-    return this.leadPhase === NriLeadPhase.DIGITAL_VERIFICATION;
+    this.canTriggerInitially = canScreen && this.noHistoryFound;
+    this.canRetrigger = canScreen &&
+      this.dpipDetails?.dpipBypassed === false;
   }
 
 }
