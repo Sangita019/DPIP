@@ -41,7 +41,7 @@
 
         <div class="dpip-actions dpip-actions-inline">
           <button type="button" mat-stroked-button color="warn"
-            [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || dpipDetails.dpipBypassed !== false"
+            [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || dpipDetails?.dpipBypassed !== false"
             (click)="triggerDpipScreening()">
             <mat-icon>refresh</mat-icon>
             Re-Trigger DPIP Screening
