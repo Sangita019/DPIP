@@ -109,7 +109,7 @@
     type="button"
     mat-stroked-button
     [color]="dpipDetails ? 'warn' : 'primary'"
-    [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || (dpipDetails ? dpipDetails.dpipBypassed !== false : !noHistoryFound)"
+    [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || (!dpipDetails && !noHistoryFound)"
     (click)="triggerDpipScreening()">
     <fa-icon
       [icon]="dpipDetails ? icons.refresh : icons.search"
