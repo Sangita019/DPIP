@@ -4,13 +4,107 @@ These instructions are for the host DAS Angular application. This repository con
 
 ## Final display and approval rules
 
-| `dpipBypassed` | Name Screening | DPIP Screening | Provisional screening approval gate |
-| --- | --- | --- | --- |
-| `true` | Show | Hide | Name Screening validity |
-| `false` | Show | Show | Both Name Screening and DPIP validity |
-| `undefined` | Show | Await configuration / load history | Block approval |
+| Global `IS_DPIP_ENABLED` | Lead `dpipBypassed` | Name Screening | DPIP Screening | Screening gate |
+| --- | --- | --- | --- | --- |
+| Not loaded | Any | Show | Do not mount | Block until app-state configuration loads |
+| `false` | Any | Show | Do not mount or call DPIP APIs | Name Screening validity only |
+| `true` | `true` | Show | Mounted but hidden | Name Screening validity only |
+| `true` | `false` | Show | Show | Both Name Screening and DPIP validity |
+| `true` | `undefined` | Show | Mount to load DPIP history | Block until bypass is resolved |
 
 The approval gate is **provisional** until confirmed by the workflow owner. Do not change backend authorization or legacy CIF/account-status checks based only on UI visibility.
+
+## Centralized app-state feature flag: Digital Verification and CBS Decision
+
+The DAS application has `AppStateEnum.ISDPIPENABLED = 'IS_DPIP_ENABLED'` and a signal-based `AppStateService` with `loaded()` and `isEnabled(flag)()`. **The flag means DPIP is enabled when true.** Do not use `@if (isDpIpEnable === false)` to show the panel: that inverts the feature flag. When using a signal, call it as `isDpIpEnable()` in templates.
+
+Add the following to **each parent** (Digital Verification and CBS Decision), using the project's existing import paths for `AppStateService` and `AppStateEnum`:
+
+```ts
+import { computed, inject } from '@angular/core';
+
+private readonly appStateService = inject(AppStateService);
+private readonly dpipEnabledFlag =
+  this.appStateService.isEnabled(AppStateEnum.ISDPIPENABLED);
+
+readonly isDpIpEnable = computed(() =>
+  this.appStateService.loaded() && this.dpipEnabledFlag()
+);
+```
+
+If either parent **already injects** `AppStateService`, reuse that injected instance instead of injecting twice. Be careful with a class-field initializer that accesses a *constructor parameter property*: use `inject()`, or initialize the signal after the constructor-injected service is assigned. The computed signal responds if app-state configuration loads asynchronously; a one-time `ngOnInit()` check does not. No new helper methods or getters in HTML are required.
+
+Keep **Name Screening** outside the feature-flag condition. In **Digital Verification**, wrap the existing sibling DPIP expansion panel:
+
+```html
+@if (isDpIpEnable()) {
+  <mat-expansion-panel
+    class="mat-elevation-z0 top-expansion-panel"
+    [expanded]="true"
+    [style.display]="dpipBypassed === true ? 'none' : null">
+
+    <mat-expansion-panel-header class="top-expansion-panel-header">
+      <mat-panel-title class="top-expansion-panel-title">
+        DPIP Screening
+      </mat-panel-title>
+    </mat-expansion-panel-header>
+
+    <div class="dpip-panel-body">
+      <app-dpip-screening
+        [leadId]="leadDetails.leadId"
+        [leadPhase]="dpipLeadPhase"
+        [isEditable]="leadDetails?.phase === dpipLeadPhase && stepDetails?.stepStatus?.isEditable === true"
+        [refreshHistoryVersion]="dpipHistoryRefreshVersion"
+        (dpipBypassedChange)="onDpipBypassedChange($event)"
+        (valueChange)="onDpipScreeningValidityChange($event)">
+      </app-dpip-screening>
+    </div>
+  </mat-expansion-panel>
+}
+```
+
+In **CBS Decision / CBS Implementation**, wrap the existing independent DPIP card:
+
+```html
+@if (isDpIpEnable()) {
+  <mat-card class="my-2 dpip-cbs-card"
+    [style.display]="dpipBypassed === true ? 'none' : null">
+    <mat-card-header class="dpip-screen-header">
+      <mat-card-title class="dpip-screen-title">DPIP Screening</mat-card-title>
+    </mat-card-header>
+    <mat-card-content class="dpip-screen-content">
+      <app-dpip-screening
+        [leadId]="leadDetails?.leadId"
+        [leadPhase]="dpipLeadPhase"
+        [isEditable]="leadDetails?.phase === dpipLeadPhase && stepDetails?.stepStatus?.isEditable === true"
+        [refreshHistoryVersion]="dpipHistoryRefreshVersion"
+        (dpipBypassedChange)="onDpipBypassedChange($event)"
+        (valueChange)="onDpipScreeningValidityChange($event)">
+      </app-dpip-screening>
+    </mat-card-content>
+  </mat-card>
+}
+```
+
+These parent snippets belong **inside the existing lead-details guard**. Reuse the actual parent editability and refresh bindings if they have different names; do not duplicate properties. The `@if` controls the global feature **only**. Leave the separate `[style.display]` condition for `dpipBypassed`, because the child must mount and fetch DPIP history before it can emit that lead-specific bypass value.
+
+Digital Verification must also account for the feature flag in its existing `isScreeningValid` TypeScript getter (which can remain a getter because it is used by TypeScript):
+
+```ts
+get isScreeningValid(): boolean {
+  if (!this.appStateService.loaded()) return false;
+  if (!this.nameScreeningValidity.valid) return false;
+  if (!this.isDpIpEnable()) return true;
+  return this.dpipBypassed === true ||
+    (this.dpipBypassed === false && this.dpipScreeningValidity.valid);
+}
+```
+
+Retain all other conditions in `canApprove` (CSP, deviations, address mapping, permissions). Apply the same distinction if CBS has any screening-dependent decision gate. This prevents the absent child from permanently blocking approval when DPIP is globally disabled, and prevents an unresolved bypass from clearing approval when the feature is enabled.
+
+**Important correction in the local DPIP child shown in screenshots:** `isDpIpEnable` is a **global feature flag**, not the lead-specific `dpipBypassed`. Do not replace the backend bypass validation with `typeof this.isDpIpEnable !== 'boolean'` (a defaulted boolean always passes), or emit `this.isDpIpEnable` through `dpipBypassedChange`. The shared component should continue to check `typeof res.body.dpipBypassed === 'boolean'` and emit `res.body.dpipBypassed`. The parent owns the feature flag; the shared component owns the backend bypass. The current repository shared DPIP component already has the correct bypass handling, so no child change is needed.
+
+**Test both parents:** app-state unloaded → no DPIP API or approval; flag false → Name Screening only; flag true with bypass false → DPIP visible and its result required; flag true with bypass true → DPIP hidden and only Name Screening required; flag switches after initial load → panel state follows the signal without a reload.
 
 ### Avoid circular rendering dependency
 
@@ -37,14 +131,11 @@ onDpipScreeningValidityChange(value: IDpipBlockValidity): void {
 }
 
 get isScreeningValid(): boolean {
-  if (this.dpipBypassed === true) {
-    return this.nameScreeningValidity.valid;
-  }
-  if (this.dpipBypassed === false) {
-    return this.nameScreeningValidity.valid &&
-      this.dpipScreeningValidity.valid;
-  }
-  return false;
+  if (!this.appStateService.loaded()) return false;
+  if (!this.nameScreeningValidity.valid) return false;
+  if (!this.isDpIpEnable()) return true;
+  return this.dpipBypassed === true ||
+    (this.dpipBypassed === false && this.dpipScreeningValidity.valid);
 }
 ```
 
