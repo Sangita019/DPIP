@@ -1,28 +1,27 @@
-# DPIP Screening Angular integration reference
+# DPIP Screening — Angular integration reference
 
-This repository contains a reusable Angular DPIP component/service/model for an existing banking workflow application. It calls the host application's real `BANK_ENDP` APIs; no mock API, credentials, or real customer data are stored here.
+This repository contains the reusable **DPIP Screening** component, model and service for Digital Verification and CBS Implementation. The actual parent screens belong to the host DAS Angular application and are **not stored here**.
 
-## Final workflow display rules
+## Feature flag and display rules
 
-| `dpipBypassed` | Existing Name Screening | DPIP Screening |
-|---|---|---|
-| `true` | Show | Hide |
-| `false` | Show | Show |
-| `undefined` | Show | Resolve flag from backend; approval blocked |
+DPIP visibility is controlled by the centralized `AppStateService` flag `IS_DPIP_ENABLED` (enum `AppStateEnum.ISDPIPENABLED`). The backend no longer returns `dpipBypassed`, and the shared DPIP component does not use or emit it.
 
-**Existing Name Screening always remains visible.** The parent must not conditionally destroy the DPIP child based on a bypass value that the child is responsible for fetching. See [integration.md](integration.md) for the current non-destructive display workaround, its limitation while the flag is unknown, and the preferred independent backend bypass flag.
+| App state | Name Screening | DPIP Screening | Screening approval requirement |
+| --- | --- | --- | --- |
+| Not loaded | Show | Do not mount | Block pending configuration |
+| Loaded, DPIP disabled | Show | Do not mount | Name Screening only |
+| Loaded, DPIP enabled | Show | Mount and load history | Both screenings must pass |
 
-## Latest DPIP UI and response handling
+See [integration.md](integration.md) for parent TypeScript and HTML changes; both parents wrap only the DPIP panel/card in `@if (isDpIpEnable())`. Name Screening is always visible.
 
-- Reads DPIP history automatically for the selected lead/phase; new screening is **never triggered automatically**.
-- Shows a manual **Trigger DPIP** button for no-history in **editable Digital Verification and CBS Implementation**. It calls the real trigger API; it never triggers automatically.
-- Shows screening status, timestamp and request identifiers. Per review feedback, the UI labels **EIS Processing** and **EIS Result** display outer `body.errorDescription` and outer `body.status`, respectively (not nested `EIS_RESPONSE` statuses). Null values display `N/A` and `Pending / unavailable`.
-- Accepts both parsed JSON objects and serialized JSON strings in `body.request` and `body.response` (the actual API screenshots show objects).
-- Displays submitted ID Type/Value in a responsive, horizontally scrollable table.
-- Shows **Re-Trigger DPIP** at top-right once history exists, enabled for editable, non-bypassed leads independently of the response's `retriggerAllowed` field, per the backend team's confirmed requirement. Server-side authorization and duplicate request protection remain essential.
-- Handles three DPIP decision categories in the shared component: **MATCH** (including `MATCH_FOUND`), **NO_MATCH** (including `NO_MATCH_FOUND`), and **API_ERROR** (including explicit error/failure variants). Only an uncontradicted `NO_MATCH` with no API/EIS error passes validity. Missing/unknown status remains invalid. Exact backend string values for match/error still need confirmation; sample data only verifies `NO_MATCH`. A nested EIS outcome alone does not clear a missing body.status.
-- Uses a responsive template and SCSS for proper status, table and button spacing.
+## Shared component behavior
 
-Actual `digital-verification.component.*` and `cbs-decision.component.*` files are **not in this repository**; follow [integration.md](integration.md) to update them in your DAS Angular application, including closing the Material expansion-panel header **before** inserting the DPIP child.
+- The history API loads for the lead and phase when the enabled DPIP child mounts; screening is **not** triggered automatically.
+- The manual **Trigger DPIP Screening** button appears when there is no history, and **Re-Trigger DPIP Screening** appears when history exists; buttons require an editable step and a supported phase.
+- Only valid, uncontradicted `NO_MATCH` screening permits a positive DPIP validity event. `MATCH`, `ALERT`, `API_ERROR`, pending and errors do not.
+- The response's `matchedParameters` highlights matching identifier rows in red (e.g. `MOBILE`). The history GET must include the saved parameters to highlight immediately.
+- Request and response may be objects or serialized JSON strings; parsing remains guarded.
+- No UI gate based on `retriggerAllowed`; backend authorization controls re-trigger permissions.
+- Uses Font Awesome icons, a reusable trigger button template and a scrollable identifier table.
 
-Backend requirements and permissions (including re-trigger policy and bypass configuration), customer identifier masking, complete EIS match details, and final approval criteria must be validated with the backend/workflow owners. This reference has not been compiled against the host Angular application.
+The project uses the host application's real `BANK_ENDP` APIs; it does not contain customer credentials. It has not been compiled against the full host application.
