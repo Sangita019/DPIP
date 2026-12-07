@@ -95,11 +95,6 @@
       <p class="action-help">No screening identifiers available in the DPIP request.</p>
     }
 
-  } @else if (!isLoading) {
-    <div class="state-message" role="status">
-      <fa-icon [icon]="icons.info"></fa-icon>
-      <span>No DPIP screening details available.</span>
-    </div>
   }
 
 </div>
@@ -109,7 +104,7 @@
     type="button"
     mat-stroked-button
     [color]="dpipDetails ? 'warn' : 'primary'"
-    [disabled]="!isEditable || isLoading || !leadId || !isScreeningPhase || (!dpipDetails && !noHistoryFound)"
+    [disabled]="!isEditable || !leadId || !isScreeningPhase || (!dpipDetails && !noHistoryFound)"
     (click)="triggerDpipScreening()">
     <fa-icon
       [icon]="dpipDetails ? icons.refresh : icons.search"
