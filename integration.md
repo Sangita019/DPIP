@@ -1,24 +1,24 @@
-# DPIP integration in Digital Verification and CBS Decision
+# DPIP Screening — Digital Verification and CBS Implementation integration
 
-These instructions are for the host DAS Angular application. This repository contains the **reusable DPIP component only**; it does not contain `digital-verification.component.ts/html` or `cbs-decision.component.ts/html`. Preserve all existing Name Screening files and API calls.
+This repository contains the **shared DPIP component, model and service**, not the host DAS application's `digital-verification.component.ts/html` or `cbs-decision.component.ts/html`. Apply the parent examples below to the DAS frontend. Do not change existing Name Screening behavior.
 
-## Final display and approval rules
+## Current backend contract: centralized DPIP enablement
 
-| Global `IS_DPIP_ENABLED` | Lead `dpipBypassed` | Name Screening | DPIP Screening | Screening gate |
+`AppStateEnum.ISDPIPENABLED` represents the global `IS_DPIP_ENABLED` flag. **True means enabled.** The DPIP API no longer returns `body.dpipBypassed` and the shared component no longer exposes `(dpipBypassedChange)`. Do **not** check `typeof this.isDpIpEnable` in `processDpipResponse()`: the flag is owned by the parent and has no relationship to validating an API response. The child validates `success`, `body`, `leadId` and `leadPhase`, then processes identifiers, status and validity.
+
+| App-state loaded | `IS_DPIP_ENABLED` | Name Screening | DPIP Screening | Screening approval requirement |
 | --- | --- | --- | --- | --- |
-| Not loaded | Any | Show | Do not mount | Block until app-state configuration loads |
-| `false` | Any | Show | Do not mount or call DPIP APIs | Name Screening validity only |
-| `true` | `true` | Show | Mounted but hidden | Name Screening validity only |
-| `true` | `false` | Show | Show | Both Name Screening and DPIP validity |
-| `true` | `undefined` | Show | Mount to load DPIP history | Block until bypass is resolved |
+| No | Unknown | Show | Not mounted | Block until app state resolves |
+| Yes | `false` | Show | Not mounted; no DPIP API call | Name Screening only |
+| Yes | `true` | Show | Mounted; fetch phase-specific history | Both Name Screening and DPIP must pass |
 
-The approval gate is **provisional** until confirmed by the workflow owner. Do not change backend authorization or legacy CIF/account-status checks based only on UI visibility.
+There is no longer a lead-level bypass flag or hidden-but-mounted DPIP panel.
 
-## Centralized app-state feature flag: Digital Verification and CBS Decision
+## Digital Verification and CBS parent TypeScript
 
-The DAS application has `AppStateEnum.ISDPIPENABLED = 'IS_DPIP_ENABLED'` and a signal-based `AppStateService` with `loaded()` and `isEnabled(flag)()`. **The flag means DPIP is enabled when true.** Do not use `@if (isDpIpEnable === false)` to show the panel: that inverts the feature flag. When using a signal, call it as `isDpIpEnable()` in templates.
+Both parents need a **reactive** app-state flag. The service exposes signal-style `loaded()` and `isEnabled(AppStateEnum.ISDPIPENABLED)()`. Do **not** read it just once in `ngOnInit()`, because the app state can load later.
 
-Add the following to **each parent** (Digital Verification and CBS Decision), using the project's existing import paths for `AppStateService` and `AppStateEnum`:
+For a parent **not already injecting** `AppStateService`, use:
 
 ```ts
 import { computed, inject } from '@angular/core';
@@ -32,30 +32,55 @@ readonly isDpIpEnable = computed(() =>
 );
 ```
 
-If either parent **already injects** `AppStateService`, reuse that injected instance instead of injecting twice. Be careful with a class-field initializer that accesses a *constructor parameter property*: use `inject()`, or initialize the signal after the constructor-injected service is assigned. The computed signal responds if app-state configuration loads asynchronously; a one-time `ngOnInit()` check does not. No new helper methods or getters in HTML are required.
+If a parent **already injects** `AppStateService` via its constructor (as Digital Verification does in the reviewed screenshots), keep that injection and initialize the computed signal **in the constructor body, after `super()`** to avoid referencing a constructor parameter property before it is initialized:
 
-Keep **Name Screening** outside the feature-flag condition. In **Digital Verification**, wrap the existing sibling DPIP expansion panel:
+```ts
+readonly isDpIpEnable: Signal<boolean>;
+
+constructor(
+  // existing parameters, including:
+  private appStateService: AppStateService
+) {
+  super();
+  const flag = this.appStateService.isEnabled(AppStateEnum.ISDPIPENABLED);
+  this.isDpIpEnable = computed(() =>
+    this.appStateService.loaded() && flag()
+  );
+}
+```
+
+Import `Signal` and `computed` from `@angular/core` and retain all other constructor parameters. These are **two alternatives**; use only one. Do not add a second injection of the same service. Keep other `ngOnInit()` work, but remove the old one-time DPIP flag assignment.
+
+Remove obsolete `dpipBypassed` properties, `onDpipBypassedChange` handlers and `(dpipBypassedChange)` template bindings from both parents. Keep `dpipScreeningValidity` and `onDpipScreeningValidityChange`.
+
+For **Digital Verification**, ensure its existing TS-only `isScreeningValid` getter uses the centralized flag, without bypass checks:
+
+```ts
+get isScreeningValid(): boolean {
+  if (!this.appStateService.loaded()) return false;
+  if (!this.nameScreeningValidity.valid) return false;
+  return !this.isDpIpEnable() || this.dpipScreeningValidity.valid;
+}
+```
+
+This getter may remain because it is called from TypeScript, not the DPIP template. Preserve the existing deviation, CSP, CBS address and authorization checks in `canApprove`. If CBS has an approval or other decision gate involving DPIP, apply the same feature-aware screening validity rule there.
+
+## Digital Verification HTML
+
+Within the existing lead-details guard, leave the Name Screening panel always present. Wrap the **sibling** DPIP expansion panel in `@if (isDpIpEnable())`. Do not use `=== false` or `[style.display]`. Place the child **outside** the panel header:
 
 ```html
 @if (isDpIpEnable()) {
-  <mat-expansion-panel
-    class="mat-elevation-z0 top-expansion-panel"
-    [expanded]="true"
-    [style.display]="dpipBypassed === true ? 'none' : null">
-
+  <mat-expansion-panel class="mat-elevation-z0 top-expansion-panel" [expanded]="true">
     <mat-expansion-panel-header class="top-expansion-panel-header">
-      <mat-panel-title class="top-expansion-panel-title">
-        DPIP Screening
-      </mat-panel-title>
+      <mat-panel-title class="top-expansion-panel-title">DPIP Screening</mat-panel-title>
     </mat-expansion-panel-header>
-
     <div class="dpip-panel-body">
       <app-dpip-screening
         [leadId]="leadDetails.leadId"
         [leadPhase]="dpipLeadPhase"
         [isEditable]="leadDetails?.phase === dpipLeadPhase && stepDetails?.stepStatus?.isEditable === true"
         [refreshHistoryVersion]="dpipHistoryRefreshVersion"
-        (dpipBypassedChange)="onDpipBypassedChange($event)"
         (valueChange)="onDpipScreeningValidityChange($event)">
       </app-dpip-screening>
     </div>
@@ -63,12 +88,15 @@ Keep **Name Screening** outside the feature-flag condition. In **Digital Verific
 }
 ```
 
-In **CBS Decision / CBS Implementation**, wrap the existing independent DPIP card:
+Use `NriLeadPhase.DIGITAL_VERIFICATION` for `dpipLeadPhase`. Reuse existing editability restrictions. Keep the optional refresh input only if that parent already has `dpipHistoryRefreshVersion`.
+
+## CBS Decision / CBS Implementation HTML
+
+Keep the existing Name Screening card visible and unchanged. Wrap the independent DPIP card:
 
 ```html
 @if (isDpIpEnable()) {
-  <mat-card class="my-2 dpip-cbs-card"
-    [style.display]="dpipBypassed === true ? 'none' : null">
+  <mat-card class="my-2 dpip-cbs-card">
     <mat-card-header class="dpip-screen-header">
       <mat-card-title class="dpip-screen-title">DPIP Screening</mat-card-title>
     </mat-card-header>
@@ -78,7 +106,6 @@ In **CBS Decision / CBS Implementation**, wrap the existing independent DPIP car
         [leadPhase]="dpipLeadPhase"
         [isEditable]="leadDetails?.phase === dpipLeadPhase && stepDetails?.stepStatus?.isEditable === true"
         [refreshHistoryVersion]="dpipHistoryRefreshVersion"
-        (dpipBypassedChange)="onDpipBypassedChange($event)"
         (valueChange)="onDpipScreeningValidityChange($event)">
       </app-dpip-screening>
     </mat-card-content>
@@ -86,153 +113,31 @@ In **CBS Decision / CBS Implementation**, wrap the existing independent DPIP car
 }
 ```
 
-These parent snippets belong **inside the existing lead-details guard**. Reuse the actual parent editability and refresh bindings if they have different names; do not duplicate properties. The `@if` controls the global feature **only**. Leave the separate `[style.display]` condition for `dpipBypassed`, because the child must mount and fetch DPIP history before it can emit that lead-specific bypass value.
+Use `NriLeadPhase.CBS_IMPLEMENTATION` for `dpipLeadPhase`. Do not change CBS table widths or the existing Name Screening refresh. If a refresh increments `dpipHistoryRefreshVersion`, do it only while DPIP is enabled.
 
-Digital Verification must also account for the feature flag in its existing `isScreeningValid` TypeScript getter (which can remain a getter because it is used by TypeScript):
+## Shared DPIP component behavior
 
-```ts
-get isScreeningValid(): boolean {
-  if (!this.appStateService.loaded()) return false;
-  if (!this.nameScreeningValidity.valid) return false;
-  if (!this.isDpIpEnable()) return true;
-  return this.dpipBypassed === true ||
-    (this.dpipBypassed === false && this.dpipScreeningValidity.valid);
-}
-```
+- A history GET is made only when the parent mounts the enabled child with lead ID and phase.
+- A successful history GET with a null body shows a manual **Trigger DPIP Screening** button (when editable). No automatic screening trigger.
+- Existing history shows **Re-Trigger DPIP Screening** (when editable). Re-trigger does not rely on response `retriggerAllowed`. Backend authorization still applies.
+- The trigger response may contain a complete DPIP body or a success acknowledgment followed by a history GET.
+- `processDpipResponse()` validates the matching lead and phase but does not read app-state flags or require `dpipBypassed`.
+- Matching identifier types in `matchedParameters` are shown in red in the table. Initial highlighting requires the history API to return this field.
+- Only uncontradicted `NO_MATCH` with no API/EIS error emits `valid: true`; match, alert, errors, unknown and pending are invalid.
+- `readJsonObject<T>()` retains the guarded JSON parse because the contract permits request/response as serialized JSON strings or objects.
+- Global HTTP error handling remains in the host application. Name Screening is unchanged.
 
-Retain all other conditions in `canApprove` (CSP, deviations, address mapping, permissions). Apply the same distinction if CBS has any screening-dependent decision gate. This prevents the absent child from permanently blocking approval when DPIP is globally disabled, and prevents an unresolved bypass from clearing approval when the feature is enabled.
+## SIT verification
 
-**Important correction in the local DPIP child shown in screenshots:** `isDpIpEnable` is a **global feature flag**, not the lead-specific `dpipBypassed`. Do not replace the backend bypass validation with `typeof this.isDpIpEnable !== 'boolean'` (a defaulted boolean always passes), or emit `this.isDpIpEnable` through `dpipBypassedChange`. The shared component should continue to check `typeof res.body.dpipBypassed === 'boolean'` and emit `res.body.dpipBypassed`. The parent owns the feature flag; the shared component owns the backend bypass. The current repository shared DPIP component already has the correct bypass handling, so no child change is needed.
+1. Configuration not loaded: no DPIP panel and approval remains blocked.
+2. Configuration loaded with DPIP disabled: Name Screening only, no DPIP API call; approval uses Name Screening plus existing checks.
+3. Configuration loaded with DPIP enabled: child mounts and calls GET history with the correct lead/phase.
+4. DPIP enabled, Name Screening MATCH, DPIP NO_MATCH: approval blocked.
+5. DPIP enabled, both screenings NO_MATCH: screening gate passes, subject to all other workflow checks.
+6. No history: manual Trigger button; history exists: Re-Trigger button; read-only step: disabled.
+7. History has `matchedParameters: ["MOBILE"]`: Mobile Number row is highlighted immediately on load.
+8. DPIP MATCH, ALERT, API_ERROR, unknown status or malformed EIS response: no screening approval.
+9. Toggle configuration while the screen is open: panel is added/removed reactively without refreshing.
+10. Name Screening and existing CBS table layout remain unchanged.
 
-**Test both parents:** app-state unloaded → no DPIP API or approval; flag false → Name Screening only; flag true with bypass false → DPIP visible and its result required; flag true with bypass true → DPIP hidden and only Name Screening required; flag switches after initial load → panel state follows the signal without a reload.
-
-### Avoid circular rendering dependency
-
-`dpipBypassed` currently comes from the DPIP history/trigger response's `body.dpipBypassed`. If the DPIP child is wrapped in `@if (dpipBypassed === false)`, it will not mount while the flag is undefined, so the GET request will never execute.
-
-Until the backend exposes the bypass flag through an independent lead-details/configuration API, keep the DPIP child mounted and use `[style.display]="dpipBypassed === true ? 'none' : null"` on its **parent panel/card**. This allows the history call to run. It means the panel may be briefly visible while the flag is unknown; for a strictly enforced bypass before any DPIP action, the backend must provide the flag independently and the UI must gate the trigger accordingly. A bypassed case should not automatically trigger DPIP.
-
-Never put `<app-dpip-screening>` inside `<mat-expansion-panel-header>` or inside another expansion panel. The header must contain only its title; the child belongs in the panel body.
-
-## Common parent .ts integration
-
-Import `DpipScreeningComponent` and `IDpipBlockValidity` as appropriate for your existing standalone component/module. Keep `NameScreeningComponent` and its validity handling unchanged.
-
-```ts
-dpipBypassed: boolean | undefined = undefined;
-dpipScreeningValidity: IDpipBlockValidity = { valid: false };
-
-onDpipBypassedChange(value: boolean | undefined): void {
-  this.dpipBypassed = value;
-}
-
-onDpipScreeningValidityChange(value: IDpipBlockValidity): void {
-  this.dpipScreeningValidity = value;
-}
-
-get isScreeningValid(): boolean {
-  if (!this.appStateService.loaded()) return false;
-  if (!this.nameScreeningValidity.valid) return false;
-  if (!this.isDpIpEnable()) return true;
-  return this.dpipBypassed === true ||
-    (this.dpipBypassed === false && this.dpipScreeningValidity.valid);
-}
-```
-
-### Digital Verification: ensure the approval button uses both validity flags
-
-A common bug in the host app is checking `this.nameScreeningValidity && this.dpipScreeningValidity.valid`. **This is incorrect**: `nameScreeningValidity` is an object, so it is truthy even when `nameScreeningValidity.valid` is false (e.g. Name Screening MATCH_FOUND and DPIP NO_MATCH). Always use **both** `.valid` properties.
-
-The actual host app is not in this repository. Inside its `digital-verification.component.ts`, preserve every existing approval prerequisite (deviations, CSP, CBS address mapping, permissions), but replace any standalone `nameScreeningValidity.valid` condition in `canApprove` with `this.isScreeningValid`. For example:
-
-```ts
-get canApprove(): boolean {
-  return (
-    this.isAllDeviationOverridden === true &&
-    this.cspValidity.valid &&
-    this.isScreeningValid &&
-    (!this.isIndianAddressExistInLead || this.cbsAddressMappingExist)
-  );
-}
-```
-
-Also ensure the **Approve** button binds to `[disabled]="!canApprove"`. As a defensive check, put `if (!this.canApprove) return;` at the start of `approve()`, before opening its confirmation dialog or sending the API request. Do not alter `reject()`.
-
-For the tooltip, display a screening-specific message **before** the pending-deviations message when `!this.isScreeningValid`. For example:
-
-```ts
-get toolTipForPendingAction(): string {
-  if (this.dpipBypassed === undefined) {
-    return 'Screening configuration is unavailable.';
-  }
-  if (!this.nameScreeningValidity.valid) {
-    return 'Approval blocked: Name Screening has a match, error, or pending result.';
-  }
-  if (this.dpipBypassed === false && !this.dpipScreeningValidity.valid) {
-    return 'Approval blocked: DPIP screening has a match, error, or pending result.';
-  }
-  return this.PENDING_DEVIATIONS_TOOLTIP;
-}
-```
-
-If an existing application-specific tooltip handles CSP or other approval blockers, retain those cases as well. `isAllDeviationOverridden` can still independently be false, so screening is not the only reason approval may be blocked. If the tooltip is attached directly to a disabled Angular Material button, display it on an enabled wrapper so it remains accessible.
-
-Reset bypass and both validity values **when the active lead changes**, not on every change-detection cycle. Name Screening is always rendered and should **not** lose its validity merely because DPIP history emits `undefined` during a reload.
-
-The DPIP child emits `undefined` when history is reset or unavailable. It emits true/false only after a valid response with matching lead and phase. The output is asynchronous.
-
-## Digital Verification HTML
-
-Use the **Digital Verification** `@if (isDpIpEnable())` expansion-panel snippet under **Centralized app-state feature flag** above. Keep it as a sibling of the original, always-visible Name Screening panel within the existing `mat-accordion` and lead-details guard. Use `NriLeadPhase.DIGITAL_VERIFICATION` for `dpipLeadPhase`. If this parent has no `dpipHistoryRefreshVersion`, omit that optional input instead of inventing a counter. Preserve the existing panel classes and parent authorization/editability restrictions.
-
-### First-time manual trigger
-
-On GET history response with `success:true` and no `body`, DPIP displays a manual **Trigger DPIP** action in an **editable Digital Verification or CBS Implementation** step. The backend must ensure that a successful no-body history response means no history exists, to avoid accidental duplicate screening requests. Clicking it calls the existing trigger API by lead ID. It does **not** trigger automatically. When the trigger response contains a complete DPIP body with a matching lead ID and phase, it is processed directly (like Name Screening). If the trigger response returns `success:true` but no `body` (acknowledgement only), the component calls the phase-specific **Get DPIP History** API once to load the new record. If the record is not yet ready, the UI displays no history and does **not** automatically retry or re-trigger. Confirm that the backend trigger endpoint chooses `CBS_IMPLEMENTATION` when called from CBS. If a trigger fails or times out, inspect history before trying again to avoid duplicate screening attempts.
-
-## CBS Decision HTML
-
-Use the **CBS Decision** `@if (isDpIpEnable())` card snippet under **Centralized app-state feature flag** above, keeping the original Name Screening card always present with its existing `[shouldGetNameScreeningHistory]` and `(valueChange)` bindings. The DPIP card must remain independent of Name Screening. Use `NriLeadPhase.CBS_IMPLEMENTATION` for `dpipLeadPhase` and retain the existing refresh counter if it is already defined.
-
-When CBS refreshes screening history, preserve the existing Name Screening refresh, and increment `dpipHistoryRefreshVersion` only when DPIP is enabled:
-
-```ts
-checkForNameScreeningHistory(): void {
-  if (!this.leadDetails) return;
-  this.shouldGetNameScreeningHistory = true;
-  if (this.isDpIpEnable()) {
-    this.dpipScreeningValidity = { valid: false };
-    this.dpipHistoryRefreshVersion++;
-  }
-}
-```
-
-Re-trigger remains governed by workflow editability and the backend bypass; it does not depend on `retriggerAllowed` in the frontend. The backend remains responsible for authorization.
-
-## Data handling changes included in this repository
-
-The backend samples returned **objects** for `body.request` and `body.response`; earlier responses sometimes used JSON strings. The component now supports both types.
-
-- `request.EIS_PAYLOAD.PAYLOAD.identifiers`: displays the request identifier type and value.
-- **Error Description** displays outer `body.errorDescription` (null is shown as `N/A`). The duplicate **EIS Result** label has been removed; the decision appears above as the DPIP status.
-- Nested EIS status fields remain available internally for conservative consistency/error validation.
-- `response.EIS_RESPONSE.payload.payload.matched_identifiers`: displays the count only; match-detail layout needs the actual non-empty response schema.
-- `body.status`: controls the DPIP decision display and **provisional** approval validity. The backend sample confirms `NO_MATCH`; the UI also recognizes `MATCH`/`MATCH_FOUND` and `API_ERROR`/`ERROR`/`FAILED` (the exact error and match strings must be confirmed with the backend team). No Match is the **only** value that can emit `valid: true`.
-- If `errorDescription`, an EIS error code/description, or an EIS failure is present, the UI displays API Error and emits invalid screening. A contradictory EIS match response prevents `NO_MATCH` from being accepted as valid.
-- Missing/unrecognized status shows Pending / unavailable and emits `valid: false`; a nested EIS `NO_MATCH` alone does not override a missing `body.status`.
-- Match Found shows a warning; No Match shows success; API Error shows an explicit error. Full matched-record details still require a non-empty backend EIS sample.
-- `body.retriggerAllowed`: still part of the response model, but **not used for frontend re-trigger eligibility** per backend team's confirmed workflow; server-side authorization still applies.
-
-The component layout now uses wrapping controls and an overflow-safe identifier table. **It cannot repair a parent template that nests DPIP content inside a Material expansion-panel header**; fix the parent as shown above.
-
-## Verification checklist
-
-1. History GET executes for Digital Verification and CBS Implementation with the correct lead and phase.
-2. A completed response with a `body` shows Type and Value from request identifiers, DPIP status, Error Description and timestamp.
-3. When the global feature flag is false, Name Screening stays visible and DPIP is not mounted. When the global flag is true, the lead-specific bypass flag controls DPIP visibility while the child stays mounted.
-4. For a lead with no history in either Digital Verification or CBS Implementation, **Trigger DPIP** appears and is enabled only for an editable step.
-5. After history exists, **Re-Trigger DPIP** is enabled for editable, non-bypassed leads even when `retriggerAllowed:false` in the response. The server must still authorize the actual action.
-6. Match Found, API Error, unknown/pending status, or contradictory EIS results do not enable approval.
-7. A small viewport shows scrolling/wrapping rather than overlapping content.
-8. Sensitive identifiers are displayed only according to bank-approved masking and user access rules.
-
-Neither compilation nor real backend testing can be performed from this reference repository alone.
+The reference repository does not contain the host parent sources, so the examples require application-side integration and a local Angular build.
