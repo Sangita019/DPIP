@@ -71,9 +71,6 @@ export class DpipScreeningComponent implements OnChanges {
   @Output() valueChange =
     new EventEmitter<IDpipBlockValidity>();
 
-  @Output() dpipBypassedChange =
-    new EventEmitter<boolean | undefined>(true);
-
   dpipDetails?: ILeadDpipDto;
   eisResponse: IDpipEisResponse | null = null;
 
@@ -208,15 +205,13 @@ export class DpipScreeningComponent implements OnChanges {
       !res.success ||
       !res.body ||
       res.body.leadId !== this.leadId ||
-      res.body.leadPhase !== this.leadPhase ||
-      typeof res.body.dpipBypassed !== 'boolean'
+      res.body.leadPhase !== this.leadPhase
     ) {
       this.resetScreeningData();
       return;
     }
 
     this.dpipDetails = res.body;
-    this.dpipBypassedChange.emit(this.dpipDetails.dpipBypassed);
 
     const matchedParameters = this.dpipDetails.matchedParameters;
     const matchedParameterTypes = new Set(
@@ -361,7 +356,6 @@ export class DpipScreeningComponent implements OnChanges {
     this.valueChange.emit({
       valid: false
     });
-    this.dpipBypassedChange.emit(undefined);
   }
 
   get canTriggerInitially(): boolean {
@@ -377,7 +371,7 @@ export class DpipScreeningComponent implements OnChanges {
       !this.isLoading &&
       !!this.leadId &&
       this.isScreeningPhase &&
-      this.dpipDetails?.dpipBypassed === false;
+      !!this.dpipDetails;
   }
 
 }
