@@ -41,7 +41,6 @@ export interface IDpipEisResponse {
 }
 
 export interface ILeadDpipDto {
-  dpipBypassed: boolean;
   errorDescription: string | null;
   leadId: string;
   leadPhase: NriLeadPhase;
