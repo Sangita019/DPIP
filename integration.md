@@ -183,86 +183,38 @@ The DPIP child emits `undefined` when history is reset or unavailable. It emits 
 
 ## Digital Verification HTML
 
-Within the existing `mat-accordion` and existing `@if (leadDetails)` guard, retain the complete original Name Screening panel with its bindings **without a bypass condition**, followed by a sibling DPIP panel:
-
-```html
-<!-- EXISTING full Name Screening expansion panel: always visible -->
-
-<mat-expansion-panel
-  class="mat-elevation-z0 top-expansion-panel"
-  [expanded]="true"
-  [style.display]="dpipBypassed === true ? 'none' : null">
-
-  <mat-expansion-panel-header class="top-expansion-panel-header">
-    <mat-panel-title class="top-expansion-panel-title">
-      DPIP Screening
-    </mat-panel-title>
-  </mat-expansion-panel-header>
-
-  <div class="container">
-    <app-dpip-screening
-      [leadId]="leadDetails.leadId"
-      [leadPhase]="dpipLeadPhase"
-      [isEditable]="isDpipEditable"
-      (dpipBypassedChange)="onDpipBypassedChange($event)"
-      (valueChange)="onDpipScreeningValidityChange($event)">
-    </app-dpip-screening>
-  </div>
-</mat-expansion-panel>
-```
-
-Declare `readonly dpipLeadPhase = NriLeadPhase.DIGITAL_VERIFICATION;`. Bind `isDpipEditable` to the actual Digital Verification step editability and user authorization; avoid hardcoding true. Do not add `[refreshHistoryVersion]` to Digital Verification unless that parent has a defined refresh counter. **Visual styling:** the shared DPIP component automatically applies a 70%-wide centered content layout only when `leadPhase` is `DIGITAL_VERIFICATION` (full width on narrower screens). No parent CSS change is required, and the existing CBS Implementation styling remains unchanged.
+Use the **Digital Verification** `@if (isDpIpEnable())` expansion-panel snippet under **Centralized app-state feature flag** above. Keep it as a sibling of the original, always-visible Name Screening panel within the existing `mat-accordion` and lead-details guard. Use `NriLeadPhase.DIGITAL_VERIFICATION` for `dpipLeadPhase`. If this parent has no `dpipHistoryRefreshVersion`, omit that optional input instead of inventing a counter. Preserve the existing panel classes and parent authorization/editability restrictions.
 
 ### First-time manual trigger
 
-On GET history response with `success:true`, no `body`, and a matching no-history message (either **"No DPIP history found..."** or **"No DPIP screening history found..."**), DPIP displays a manual **Trigger DPIP** action in an **editable Digital Verification or CBS Implementation** step. An unrelated successful response without a body is not automatically treated as missing history, to avoid duplicate screening requests. Clicking it calls the existing trigger API by lead ID. It does **not** trigger automatically. When the trigger response contains a complete DPIP body with a matching lead ID and phase, it is processed directly (like Name Screening). If the trigger response returns `success:true` but no `body` (acknowledgement only), the component calls the phase-specific **Get DPIP History** API once to load the new record. If the record is not yet ready, the UI displays no history and does **not** automatically retry or re-trigger. Confirm that the backend trigger endpoint chooses `CBS_IMPLEMENTATION` when called from CBS. If a trigger fails or times out, inspect history before trying again to avoid duplicate screening attempts.
+On GET history response with `success:true` and no `body`, DPIP displays a manual **Trigger DPIP** action in an **editable Digital Verification or CBS Implementation** step. The backend must ensure that a successful no-body history response means no history exists, to avoid accidental duplicate screening requests. Clicking it calls the existing trigger API by lead ID. It does **not** trigger automatically. When the trigger response contains a complete DPIP body with a matching lead ID and phase, it is processed directly (like Name Screening). If the trigger response returns `success:true` but no `body` (acknowledgement only), the component calls the phase-specific **Get DPIP History** API once to load the new record. If the record is not yet ready, the UI displays no history and does **not** automatically retry or re-trigger. Confirm that the backend trigger endpoint chooses `CBS_IMPLEMENTATION` when called from CBS. If a trigger fails or times out, inspect history before trying again to avoid duplicate screening attempts.
 
 ## CBS Decision HTML
 
-Within the existing `leadDetails` guard, retain the full original Name Screening mat-card **unconditionally** with its existing `[shouldGetNameScreeningHistory]` and `(valueChange)` bindings.
+Use the **CBS Decision** `@if (isDpIpEnable())` card snippet under **Centralized app-state feature flag** above, keeping the original Name Screening card always present with its existing `[shouldGetNameScreeningHistory]` and `(valueChange)` bindings. The DPIP card must remain independent of Name Screening. Use `NriLeadPhase.CBS_IMPLEMENTATION` for `dpipLeadPhase` and retain the existing refresh counter if it is already defined.
 
-Render DPIP as an independent card, not nested in the Name Screening card:
-
-```html
-<mat-card class="my-2" [style.display]="dpipBypassed === true ? 'none' : null">
-  <mat-card-header class="name-screen-header">
-    <mat-card-title class="name-screen-title">DPIP Screening</mat-card-title>
-  </mat-card-header>
-
-  <mat-card-content class="name-screen-content">
-    <app-dpip-screening
-      [leadId]="leadDetails.leadId"
-      [leadPhase]="dpipLeadPhase"
-      [isEditable]="isDpipEditable"
-      [refreshHistoryVersion]="dpipHistoryRefreshVersion"
-      (dpipBypassedChange)="onDpipBypassedChange($event)"
-      (valueChange)="onDpipScreeningValidityChange($event)">
-    </app-dpip-screening>
-  </mat-card-content>
-</mat-card>
-```
-
-Declare `readonly dpipLeadPhase = NriLeadPhase.CBS_IMPLEMENTATION;` and `dpipHistoryRefreshVersion = 0;` if not already present. To refresh both screening histories, preserve the original Name Screening refresh **for either flag value**, and additionally refresh DPIP:
+When CBS refreshes screening history, preserve the existing Name Screening refresh, and increment `dpipHistoryRefreshVersion` only when DPIP is enabled:
 
 ```ts
 checkForNameScreeningHistory(): void {
   if (!this.leadDetails) return;
   this.shouldGetNameScreeningHistory = true;
-  this.dpipScreeningValidity = { valid: false };
-  this.dpipHistoryRefreshVersion++;
+  if (this.isDpIpEnable()) {
+    this.dpipScreeningValidity = { valid: false };
+    this.dpipHistoryRefreshVersion++;
+  }
 }
 ```
 
-The DPIP child displays **Trigger DPIP** when no CBS-specific history exists and the phase is `CBS_IMPLEMENTATION`; the button is enabled only for editable steps. After history exists, **Re-Trigger DPIP** appears in the top-right of the DPIP content, aligned like Name Screening. Following backend team confirmation, the frontend no longer gates this action on `retriggerAllowed`; it still checks step editability, loading state, supported phase, and that `dpipBypassed` is false. Backend authorization and duplicate-request controls must remain enforced on the server. The separate **Reload history** button has been removed; **Retry** is retained only for an API error.
+Re-trigger remains governed by workflow editability and the backend bypass; it does not depend on `retriggerAllowed` in the frontend. The backend remains responsible for authorization.
 
 ## Data handling changes included in this repository
 
 The backend samples returned **objects** for `body.request` and `body.response`; earlier responses sometimes used JSON strings. The component now supports both types.
 
 - `request.EIS_PAYLOAD.PAYLOAD.identifiers`: displays the request identifier type and value.
-- **Displayed EIS Processing** is bound to outer `body.errorDescription` (null is shown as `N/A`), per review feedback. Do **not** use `response.EIS_RESPONSE.payload.status` for this UI label.
-- **Displayed EIS Result** is bound to outer `body.status` (null is shown as `Pending / unavailable`), per review feedback. Do **not** use `response.EIS_RESPONSE.payload.payload.status` for this UI label.
-- Nested EIS status fields remain available internally for conservative consistency/error validation, but they are not the displayed values for these two labels.
+- **Error Description** displays outer `body.errorDescription` (null is shown as `N/A`). The duplicate **EIS Result** label has been removed; the decision appears above as the DPIP status.
+- Nested EIS status fields remain available internally for conservative consistency/error validation.
 - `response.EIS_RESPONSE.payload.payload.matched_identifiers`: displays the count only; match-detail layout needs the actual non-empty response schema.
 - `body.status`: controls the DPIP decision display and **provisional** approval validity. The backend sample confirms `NO_MATCH`; the UI also recognizes `MATCH`/`MATCH_FOUND` and `API_ERROR`/`ERROR`/`FAILED` (the exact error and match strings must be confirmed with the backend team). No Match is the **only** value that can emit `valid: true`.
 - If `errorDescription`, an EIS error code/description, or an EIS failure is present, the UI displays API Error and emits invalid screening. A contradictory EIS match response prevents `NO_MATCH` from being accepted as valid.
@@ -275,8 +227,8 @@ The component layout now uses wrapping controls and an overflow-safe identifier 
 ## Verification checklist
 
 1. History GET executes for Digital Verification and CBS Implementation with the correct lead and phase.
-2. A completed response with a `body` shows Type and Value from request identifiers, DPIP status, EIS processing/result and timestamp.
-3. When the bypass flag is true, Name Screening remains visible but DPIP is hidden. When false, both are visible.
+2. A completed response with a `body` shows Type and Value from request identifiers, DPIP status, Error Description and timestamp.
+3. When the global feature flag is false, Name Screening stays visible and DPIP is not mounted. When the global flag is true, the lead-specific bypass flag controls DPIP visibility while the child stays mounted.
 4. For a lead with no history in either Digital Verification or CBS Implementation, **Trigger DPIP** appears and is enabled only for an editable step.
 5. After history exists, **Re-Trigger DPIP** is enabled for editable, non-bypassed leads even when `retriggerAllowed:false` in the response. The server must still authorize the actual action.
 6. Match Found, API Error, unknown/pending status, or contradictory EIS results do not enable approval.
