@@ -6,7 +6,6 @@
   "body": {
     "leadId": "DEMO-001",
     "leadPhase": "CBS_IMPLEMENTATION",
-    "dpipBypassed": false,
     "status": "NO_MATCH",
     "request": "{\"EIS_PAYLOAD\":{\"PAYLOAD\":{\"identifiers\":[{\"type\":\"PAN\",\"value\":\"DUMMY-PAN\"},{\"type\":\"MOBILE\",\"value\":\"XXXXXX1234\"},{\"type\":\"EMAIL\",\"value\":\"sample@example.invalid\"},{\"type\":\"PASSPORT\",\"value\":\"DUMMY-PASSPORT\"}]}}}",
     "response": null,
