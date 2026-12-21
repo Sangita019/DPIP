@@ -84,6 +84,7 @@ export class DpipScreeningComponent implements OnChanges {
 
   isLoading = false;
   noHistoryFound = false;
+  historyLoadFailed = false;
   isScreeningPhase = false;
   isDigitalVerificationPhase = false;
   isNoMatch = false;
@@ -160,6 +161,7 @@ export class DpipScreeningComponent implements OnChanges {
         },
         error: () => {
           this.resetScreeningData();
+          this.historyLoadFailed = true;
         }
       });
   }
@@ -183,7 +185,12 @@ export class DpipScreeningComponent implements OnChanges {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res: IDpipScreeningResponse) => {
-          if (res.success === true && !res.body) {
+          if (
+            !res.success ||
+            !res.body ||
+            res.body.leadId !== this.leadId ||
+            res.body.leadPhase !== this.leadPhase
+          ) {
             this.getDpipScreeningHistory();
             return;
           }
@@ -191,7 +198,7 @@ export class DpipScreeningComponent implements OnChanges {
           this.processDpipResponse(res);
         },
         error: () => {
-          this.resetScreeningData();
+          this.getDpipScreeningHistory();
         }
       });
   }
@@ -208,6 +215,7 @@ export class DpipScreeningComponent implements OnChanges {
       res.body.leadPhase !== this.leadPhase
     ) {
       this.resetScreeningData();
+      this.historyLoadFailed = true;
       return;
     }
 
@@ -347,6 +355,7 @@ export class DpipScreeningComponent implements OnChanges {
     this.identifiers = [];
     this.isLoading = false;
     this.noHistoryFound = false;
+    this.historyLoadFailed = false;
     this.isNoMatch = false;
     this.isMatchFound = false;
     this.isApiError = false;
