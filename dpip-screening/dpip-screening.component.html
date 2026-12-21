@@ -95,6 +95,19 @@
       <p class="action-help">No screening identifiers available in the DPIP request.</p>
     }
 
+  } @else if (historyLoadFailed) {
+    <div class="state-message" role="status">
+      <fa-icon [icon]="icons.info"></fa-icon>
+      <span>DPIP screening history could not be loaded. Please retry.</span>
+    </div>
+    <div class="dpip-actions dpip-actions-top">
+      <button type="button" mat-stroked-button color="primary"
+        [disabled]="!isEditable || !leadId || !isScreeningPhase"
+        (click)="getDpipScreeningHistory()">
+        <fa-icon [icon]="icons.refresh"></fa-icon>
+        Retry DPIP History
+      </button>
+    </div>
   }
 
 </div>
